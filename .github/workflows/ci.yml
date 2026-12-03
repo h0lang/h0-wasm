@@ -1,0 +1,100 @@
+name: h0-wasm CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  linux-x64:
+    name: Linux x64 (Build + WebAssembly 1.0 & WASI Suite)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: h0lang/h0
+          ref: 532314afaf7bdde7a56d25a7ceaa56f136621411
+          path: _h0
+          persist-credentials: false
+      - name: Build static Linux x64 WebAssembly runtime
+        run: |
+          chmod +x _h0/h0 _h0/bootstrap/seed/h0-linux-x64
+          _h0/h0 build "$PWD/src/h0-wasm.h0" --with "$PWD/src/wasm-exec.h0" -o h0-wasm
+          ls -lh h0-wasm
+      - name: Run WebAssembly 1.0 + WASI tests
+        run: python3 -B tests/test-wasm.py ./h0-wasm
+      - uses: actions/upload-artifact@v4
+        with:
+          name: h0-wasm-linux-x64
+          path: h0-wasm
+
+  windows-x64:
+    name: Windows x64 (Build + WebAssembly 1.0 & WASI Suite)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: h0lang/h0
+          ref: 532314afaf7bdde7a56d25a7ceaa56f136621411
+          path: _h0
+          persist-credentials: false
+      - name: Build standalone Windows PE WebAssembly runtime
+        shell: cmd
+        run: _h0\h0.cmd build "%CD%\src\h0-wasm.h0" --with "%CD%\src\wasm-exec.h0" -o h0-wasm.exe
+      - name: Run WebAssembly 1.0 + WASI tests
+        shell: pwsh
+        run: |
+          python -B tests/test-wasm.py .\h0-wasm.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host "Windows h0-wasm.exe PASSED ($((Get-Item h0-wasm.exe).Length) bytes)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: h0-wasm-windows-x64
+          path: h0-wasm.exe
+
+  release:
+    name: Publish Prebuilt Binaries (Linux x64 + Windows x64)
+    needs: [linux-x64, windows-x64]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: h0-wasm-linux-x64
+          path: dist/linux
+      - uses: actions/download-artifact@v4
+        with:
+          name: h0-wasm-windows-x64
+          path: dist/win
+      - name: Prepare release assets & SHA-256 checksums
+        run: |
+          mkdir -p release
+          cp dist/linux/h0-wasm release/h0-wasm-linux-x64
+          chmod +x release/h0-wasm-linux-x64
+          cp dist/win/h0-wasm.exe release/h0-wasm-windows-x64.exe
+          (cd release && sha256sum h0-wasm-linux-x64 h0-wasm-windows-x64.exe > SHA256SUMS.txt)
+          cat release/SHA256SUMS.txt
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            release/h0-wasm-linux-x64
+            release/h0-wasm-windows-x64.exe
+            release/SHA256SUMS.txt

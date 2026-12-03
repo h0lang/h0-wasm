@@ -1,0 +1,61 @@
+# h0-wasm execution engine: WebAssembly 1.0 MVP stack machine + WASI fd_write.
+
+# Push u64 b onto value stack of module a. Returns 0 or 1 on stack overflow.
+2-w_push"a c\B8a144 ?>c8191( \Q8a176	1 .1 ) d\!+\B8a136*c8	8 \Q8d0b \Q8a144+c1 0
+
+# Pop u64 from value stack of module a (sets trap on underflow).
+1-w_pop"a b\B8a144 ?!b( \Q8a176	1 .0 ) c-b1 \Q8a144c d\!+\B8a136*c8	8 \B8d0
+
+# Sign-extend 32-bit value a to 64-bit.
+1-w_sext32 b&a4294967295 ?&b2147483648.|b18446744069414584320 b
+
+# Sign-extend 16-bit value a to 64-bit.
+1-w_sext16 b&a65535 ?&b32768.|b18446744073709486080 b
+
+# Sign-extend 8-bit value a to 64-bit.
+1-w_sext8 b&a255 ?&b128.|b18446744073709551360 b
+
+# Count leading zeros (32-bit) of a.
+1-w_clz32 b&a4294967295 ?!b.32 c0 W!&b2147483648( bSb1 +c1 ) c
+
+# Count trailing zeros (32-bit) of a.
+1-w_ctz32 b&a4294967295 ?!b.32 c0 W!&b1( bTb1 +c1 ) c
+
+# Count leading zeros (64-bit) of a.
+1-w_clz64 ?!a.64 b0 W!Ta63( aSa1 +b1 ) b
+
+# Count trailing zeros (64-bit) of a.
+1-w_ctz64 ?!a.64 b0 W!&a1( aTa1 +b1 ) b
+
+# Popcount of 64-bit value a.
+1-w_popcnt b0 Wa( a&a-a1 +b1 ) b
+
+# Host imports: 1=wasi_snapshot_preview1.fd_write, 2=env.print_i32, 3=env.print_i64
+2-w_host_call"a ?Eb1( c:w_pop	a d:w_pop	a e:w_pop	a f:w_pop	a g*\B8a80	65536 h\B8a72 i0 @d( k+e*j8 ?G+k8g( Y:w_push	a21 .0 ) l\!+hk8 m\B4l0 n\B4l4 ?O>mg>n-gm( Y:w_push	a21 .0 ) ?OEf1Ef2( o\!+hmn Y:wr	o ) +in ) ?G+c4g( Y:w_push	a21 .0 ) j\!+hc4 \Q4j0i Y:fl Y:w_push	a0 .0 ) ?Eb2( c:w_pop	a Y:w_print_val	c127 Y:wr	\b"\n" Y:fl .0 ) ?Eb3( c:w_pop	a Y:w_print_val	c126 Y:wr	\b"\n" Y:fl .0 ) \Q8a176	1 1
+
+# Scan forward from pc c (just after blocktype byte) to matching else/end before d, storing {else_pc, end_pc} in 16B buf b.
+4-w_scan_block'a"b \Q8b0	수 \Q8b8	수 e0 fM8 \Q8f0c W<\B8f0d( g\B8f0 hBag \Q8f0+g1 ?OOEh2Eh3Eh4( +e1 Y:w_sleb	af33 ` ) ?Eh5( ?!e \Q8b0g ` ) ?Eh11( ?!e( \Q8b8g .0 ) -e1 ` ) ?OOOOEh12Eh13Eh16Eh32OOOEh33Eh34Eh35Eh36( Y:w_uleb	af ` ) ?Eh14( i:w_uleb	af @+i1 Y:w_uleb	af ` ) ?Eh17( Y:w_uleb	af Y:w_uleb	af ` ) ?A>h39<h63( Y:w_uleb	af Y:w_uleb	af ` ) ?OEh63Eh64( \Q8f0+\B8f0	1 ` ) ?Eh65( Y:w_sleb	af32 ` ) ?Eh66( Y:w_sleb	af64 ` ) ?Eh67( \Q8f0+\B8f0	4 ` ) ?Eh68( \Q8f0+\B8f0	8 ` ) ) 1
+
+# Execute branch of depth e: a=mod, b=ctrl_base_ptr, c=ctrl_depth_buf(8B), d=pc_buf(8B). Returns 1 if returning from func, 0 else.
+5-w_branch"acd f\B8c0 ?Eef.1 ?>ef( \Q8a176	1 .1 ) g--f1e h\!+b*g48	48 i\B8h0 j\B8h8 k\B8h24 l\B8h32 m\B8h40 ?Ei1( \Q8a144l \Q8c0+g1 \Q8d0j .0 ) ?m( n\B8a144 ?<nm( \Q8a176	1 .1 ) o-nm @m( q\!+\B8a136*+op8	8 r\!+\B8a136*+lp8	8 \Q8r0\B8q0 ) ) \Q8a144+lm \Q8c0g \Q8d0+k1 0
+
+# Entry point to call function c with args array d (count e). Returns 0 on ok, 1 on trap.
+5-w_call'a"bd @e( g\B8d*f8 Y:w_push	bg ) :w_exec_func	abc\B8b152
+
+# Execute linear memory load/store/size/grow opcode c (0x28..0x40) on wasm a, mod b, pc_buf d.
+4-w_exec_mem'a"bd ?Ec63( \Q8d0+\B8d0	1 Y:w_push	b\B8b80 .0 ) ?Ec64( \Q8d0+\B8d0	1 e:w_pop	b f&e4294967295 g\B8b80 h+gf ?>h\B8b88( Y:w_push	b4294967295 .0 ) ?f( i:m0	*h65536 ?!i( Y:w_push	b4294967295 .0 ) j\!i*h65536 "j0 ?g( k\!\B8b72*g65536 l\!i*g65536 Y:b2	kl Y:m1	\B8b72*g65536 ) \Q8b72i \Q8b80h ) Y:w_push	bg .0 ) Y:w_uleb	ad e:w_uleb	ad f*\B8b80	65536 g\B8b72 ?<c54( h:w_pop	b h&h4294967295 i+he j4 ?OEc41Ec43 j8 ?OOOEc44Ec45Ec48Ec49 j1 ?OOOEc46Ec47Ec50Ec51 j2 ?OEc52Ec53 j4 ?O>if>j-fi( \Q8b176	1 .1 ) k\!+gij l0 ?OEc40Ec42 l\B4k0 ?OEc41Ec43 l\B8k0 ?Ec44 l:w_sext8	Bk0 ?Ec45 lBk0 ?Ec46 l:w_sext16	\B2k0 ?Ec47 l\B2k0 ?Ec48 l:w_sext8	Bk0 ?Ec49 lBk0 ?Ec50 l:w_sext16	\B2k0 ?Ec51 l\B2k0 ?Ec52 l:w_sext32	\B4k0 ?Ec53 l\B4k0 Y:w_push	bl .0 ) h:w_pop	b i:w_pop	b i&i4294967295 j+ie k4 ?OEc55Ec57 k8 ?OEc58Ec60 k1 ?OEc59Ec61 k2 ?Ec62 k4 ?O>jf>k-fj( \Q8b176	1 .1 ) l\!+gjk ?OEc54Ec56 \Q4l0h ?OEc55Ec57 \Q8l0h ?OEc58Ec60 Xl0h ?OEc59Ec61 \Q2l0h ?Ec62 \Q4l0h 0
+
+# Execute i32 comparison/arithmetic/bitwise opcode b on mod a.
+2-w_exec_i32"a ?Eb69( c:w_pop	a c&c4294967295 Y:w_push	a!c .0 ) ?A>b69<b80( c:w_pop	a d:w_pop	a c&c4294967295 d&d4294967295 e:w_sext32	d f:w_sext32	c g0 ?Eb70 gEdc ?Eb71 gDdc ?Eb72 g<^e9223372036854775808^f9223372036854775808 ?Eb73 g<dc ?Eb74 g>^e9223372036854775808^f9223372036854775808 ?Eb75 g>dc ?Eb76 gL^e9223372036854775808^f9223372036854775808 ?Eb77 gLdc ?Eb78 gG^e9223372036854775808^f9223372036854775808 ?Eb79 gGdc Y:w_push	ag .0 ) ?Eb103( c:w_pop	a Y:w_push	a:w_clz32	c .0 ) ?Eb104( c:w_pop	a Y:w_push	a:w_ctz32	c .0 ) ?Eb105( c:w_pop	a Y:w_push	a:w_popcnt	&c4294967295 .0 ) c:w_pop	a d:w_pop	a c&c4294967295 d&d4294967295 e0 ?Eb106 e+dc ?Eb107 e-dc ?Eb108 e*dc ?Eb109( ?!c( \Q8a176	1 .1 ) f:w_sext32	d g:w_sext32	c ?AEf-0	2147483648Eg수( \Q8a176	1 .1 ) e\dfg ) ?Eb110( ?!c( \Q8a176	1 .1 ) e/dc ) ?Eb111( ?!c( \Q8a176	1 .1 ) f:w_sext32	d g:w_sext32	c ?AEf-0	2147483648Eg수 e0 ?!AEf-0	2147483648Eg수 e\rfg ) ?Eb112( ?!c( \Q8a176	1 .1 ) e%dc ) ?Eb113 e&dc ?Eb114 e|dc ?Eb115 e^dc ?Eb116 eSd&c31 ?Eb117( f:w_sext32	d e_f&c31 ) ?Eb118 eTd&c31 ?Eb119( f&c31 e|SdfTd-32f ) ?Eb120( f&c31 e|TdfSd-32f ) Y:w_push	a&e4294967295 0
+
+# Execute i64 comparison/arithmetic/bitwise opcode b on mod a.
+2-w_exec_i64"a ?Eb80( c:w_pop	a Y:w_push	a!c .0 ) ?A>b80<b91( c:w_pop	a d:w_pop	a e0 ?Eb81 eEdc ?Eb82 eDdc ?Eb83 e<^d9223372036854775808^c9223372036854775808 ?Eb84 e<dc ?Eb85 e>^d9223372036854775808^c9223372036854775808 ?Eb86 e>dc ?Eb87 eL^d9223372036854775808^c9223372036854775808 ?Eb88 eLdc ?Eb89 eG^d9223372036854775808^c9223372036854775808 ?Eb90 eGdc Y:w_push	ae .0 ) ?Eb121( c:w_pop	a Y:w_push	a:w_clz64	c .0 ) ?Eb122( c:w_pop	a Y:w_push	a:w_ctz64	c .0 ) ?Eb123( c:w_pop	a Y:w_push	a:w_popcnt	c .0 ) c:w_pop	a d:w_pop	a e0 ?Eb124 e+dc ?Eb125 e-dc ?Eb126 e*dc ?Eb127( ?!c( \Q8a176	1 .1 ) ?AEd9223372036854775808Ec수( \Q8a176	1 .1 ) e\ddc ) ?Eb128( ?!c( \Q8a176	1 .1 ) e/dc ) ?Eb129( ?!c( \Q8a176	1 .1 ) ?AEd9223372036854775808Ec수 e0 ?!AEd9223372036854775808Ec수 e\rdc ) ?Eb130( ?!c( \Q8a176	1 .1 ) e%dc ) ?Eb131 e&dc ?Eb132 e|dc ?Eb133 e^dc ?Eb134 eSd&c63 ?Eb135 e_d&c63 ?Eb136 eTd&c63 ?Eb137( f&c63 e|SdfTd-64f ) ?Eb138( f&c63 e|TdfSd-64f ) Y:w_push	ae 0
+
+# Execute f64 comparisons/arithmetic and integer<->float conversions (opcodes 0x61..0x66, 0x99..0xbf).
+2-w_exec_f64"a ?A>b96<b103( c:w_pop	a d:w_pop	a e0 ?Eb97 e\F=dc ?Eb98 e!\F=dc ?Eb99 e\F<dc ?Eb100 e\F>dc ?Eb101 eO\F<dc\F=dc ?Eb102 eO\F>dc\F=dc Y:w_push	ae .0 ) ?Eb153( c:w_pop	a Y:w_push	a&9223372036854775807c .0 ) ?Eb154( c:w_pop	a Y:w_push	a^9223372036854775808c .0 ) ?A>b159<b166( c:w_pop	a d:w_pop	a e0 ?Eb160 e\F+dc ?Eb161 e\F-dc ?Eb162 e\F*dc ?Eb163 e\F/dc ?Eb164 e\i\F<dcdc ?Eb165 e\i\F>dcdc Y:w_push	ae .0 ) ?Eb167( c:w_pop	a Y:w_push	a&4294967295c .0 ) ?Eb170( c:w_pop	a Y:w_push	a&4294967295\FIc .0 ) ?Eb171( c:w_pop	a Y:w_push	a&4294967295\FUc .0 ) ?Eb172( c:w_pop	a Y:w_push	a:w_sext32	c .0 ) ?Eb173( c:w_pop	a Y:w_push	a&4294967295c .0 ) ?Eb176( c:w_pop	a Y:w_push	a\FIc .0 ) ?Eb177( c:w_pop	a Y:w_push	a\FUc .0 ) ?Eb183( c:w_pop	a Y:w_push	a\Fi:w_sext32	c .0 ) ?Eb184( c:w_pop	a Y:w_push	a\Fu&4294967295c .0 ) ?Eb185( c:w_pop	a Y:w_push	a\Fic .0 ) ?Eb186( c:w_pop	a Y:w_push	a\Fuc .0 ) ?OEb189Eb191( .0 ) \Q8a176	1 1
+
+# Dispatch non-control-flow opcode f (0x1a..0xbf) for wasm a, mod b, pc_buf c, locals_base d, end e. Returns 0=ok, 2=trap.
+6-w_step_op'a"bc ?Ef26( Y:w_pop	b .0 ) ?Ef27( g:w_pop	b g&g4294967295 h:w_pop	b i:w_pop	b Y:w_push	b\igih .0 ) ?Ef32( g:w_uleb	ac h\!+\B8b160*+dg8	8 Y:w_push	b\B8h0 .0 ) ?Ef33( g:w_uleb	ac h\!+\B8b160*+dg8	8 i:w_pop	b \Q8h0i .0 ) ?Ef34( g:w_uleb	ac h\B8b144 ?!h( \Q8b176	1 .2 ) i\!+\B8b136*-h1	8	8 j\!+\B8b160*+dg8	8 \Q8j0\B8i0 .0 ) ?Ef35( g:w_uleb	ac h\!+\B8b96*g16	16 Y:w_push	b\B8h0 .0 ) ?Ef36( g:w_uleb	ac h\!+\B8b96*g16	16 i:w_pop	b \Q8h0i .0 ) ?A>f39<f65( g:w_exec_mem	abfc ?g.2 .0 ) ?Ef65( g:w_sleb	ac32 Y:w_push	b&g4294967295 .0 ) ?Ef66( g:w_sleb	ac64 Y:w_push	bg .0 ) ?Ef67( g\B4a\B8c0 \Q8c0+\B8c0	4 Y:w_push	bg .0 ) ?Ef68( g\B8a\B8c0 \Q8c0+\B8c0	8 Y:w_push	bg .0 ) ?OA>f68<f80A>f102<f121( g:w_exec_i32	bf ?g.2 .0 ) ?OA>f79<f91A>f120<f139( g:w_exec_i64	bf ?g.2 .0 ) ?OOA>f96<f103A>f152<f166A>f166<f192( g:w_exec_f64	bf ?g.2 .0 ) \Q8b176	1 2
+
+# Execute function c on wasm a, mod b, with control-stack base ptr d. Returns 0 on ok, 1 on trap.
+4-w_exec_func'a"b ?Gc\B8b40( \Q8b176	1 .1 ) e\!+\B8b32*c40	40 f\B8e0 g\B8e8 ?g.:w_host_call	b\B8e16 h\!+\B8b16*f24	24 i\B8h0 j\B8b168 k\B8e24 l\B8e32 mM8 \Q8m0k n:w_uleb	am oi @n( q:w_uleb	am \Q8m0+\B8m0	1 +oq ) ?>+jo16384( \Q8b176	1 .1 ) \Q8b168+jo p\B8b144 ?<pi( \Q8b176	1 \Q8b168j .1 ) \Q8b144-pi @i( r\!+\B8b136*+-piq8	8 s\!+\B8b160*+jq8	8 \Q8s0\B8r0 ) @-oi( r\!+\B8b160*++jiq8	8 \Q8r0	0 ) qM8 \Q8q0	0 r0 W<\B8m0l( ?\B8b176( r1 ' ) sBa\B8m0 \Q8m0+\B8m0	1 ?!s( \Q8b176	1 r1 ' ) ?Es1( ` ) ?OOEs2Es3Es4( tBa\B8m0 \Q8m0+\B8m0	1 u0 ?Dt64 u1 vM16 w:w_scan_block	av\B8m0l ?w( \Q8b176	1 r1 ' ) x\B8q0 ?>x1023( \Q8b176	1 r1 ' ) y\!+d*x48	48 \Q8y0-s2 \Q8y8\B8m0 \Q8y16\B8v0 \Q8y24\B8v8 \Q8y32\B8b144 \Q8y40u ?Es4( z:w_pop	b z&z4294967295 \Q8y32\B8b144 ?!z( ?D\B8v0	수( \Q8m0+\B8v0	1 \Q8q0+x1 ` ) \Q8m0+\B8v8	1 ` ) ) \Q8q0+x1 ` ) ?Es5( t\B8q0 ?!t( \Q8b176	1 r1 ' ) u\!+d*-t1	48	48 \Q8m0\B8u24 ` ) ?Es11( t\B8q0 ?!t' \Q8q0-t1 ` ) ?Es12( t:w_uleb	am u:w_branch	bdqmt ?u' ` ) ?Es13( t:w_uleb	am u:w_pop	b u&u4294967295 ?u( v:w_branch	bdqmt ?v' ) ` ) ?Es14( t:w_uleb	am u:w_pop	b u&u4294967295 v0 @t( x:w_uleb	am ?Ewu vx ) w:w_uleb	am ?Gut vw x:w_branch	bdqmv ?x' ` ) ?Es15' ?Es16( t:w_uleb	am u:w_exec_func	abt+d*\B8q0	48 ?u( r1 ' ) ` ) ?Es17( t:w_uleb	am Y:w_uleb	am u:w_pop	b u&u4294967295 ?Gu\B8b120( \Q8b176	1 r1 ' ) v\!+\B8b112*u8	8 w:w_exec_func	ab\B8v0+d*\B8q0	48 ?w( r1 ' ) ` ) t:w_step_op	abmjls ?t( r1 ' ) ) \Q8b168j r
